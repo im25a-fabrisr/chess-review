@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self' qrc:; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>Chess Review</title>
+  <link rel="stylesheet" href="review.css">
+  <script defer src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <script defer src="review.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon" data-icon="knight" aria-hidden="true"></span><h1>Chess Review</h1></div>
+    <div class="top-actions">
+      <span class="offline"><span data-icon="cpu" aria-hidden="true"></span> Stockfish 18 · Offline</span>
+      <button id="new-pgn" class="plain" type="button" hidden><span data-icon="file"></span> Neue PGN</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="board-column" aria-label="Schachbrett">
+      <div id="player-top" class="player"><span class="avatar black">S</span><span>Schwarz</span></div>
+      <div class="board-frame">
+        <div class="meter" id="meter" title="Stellungsbewertung aus Weißsicht">
+          <div id="meter-fill" class="meter-fill"></div><output id="meter-score"></output>
+        </div>
+        <div id="board-holder" class="board-holder">
+          <div id="board" class="board" role="img" aria-label="Schachbrett in der Startstellung"></div>
+          <svg id="arrows" class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+        </div>
+      </div>
+      <div class="board-footer">
+        <div id="player-bottom" class="player"><span class="avatar white">W</span><span>Weiß</span></div>
+        <div class="board-tools">
+          <button id="clear-arrows" class="plain icon-button" type="button" title="Eigene Pfeile löschen" aria-label="Eigene Pfeile löschen" data-icon="eraser" disabled></button>
+          <button id="flip" class="plain icon-button" type="button" title="Brett drehen" aria-label="Brett drehen" data-icon="flip"></button>
+          <details class="board-settings">
+            <summary class="plain icon-button" title="Bretteinstellungen" aria-label="Bretteinstellungen" data-icon="gear"></summary>
+            <label for="arrows-mode">Zugpfeile
+              <select id="arrows-mode">
+                <option value="both">Gespielt und Bestzug</option>
+                <option value="best">Nur Bestzug</option>
+                <option value="none">Aus</option>
+              </select>
+            </label>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="import-panel" class="import-panel" aria-labelledby="import-title">
+      <div class="panel-head">
+        <h2 id="import-title">Partie analysieren</h2>
+        <p>Füge den PGN-Text deiner fertigen Partie ein oder öffne die exportierte Datei.</p>
+      </div>
+      <label class="pgn-field" for="pgn">PGN-Text</label>
+      <textarea id="pgn" spellcheck="false" placeholder='[White "Weiß"]&#10;[Black "Schwarz"]&#10;&#10;1. e4 e5 2. Nf3 …'></textarea>
+      <p id="input-error" class="error" role="alert" hidden></p>
+      <div class="import-actions">
+        <button id="open-file" class="secondary" type="button"><span data-icon="folder"></span> PGN öffnen</button>
+        <button id="start" class="primary" type="button"><span data-icon="start"></span> Analysieren</button>
+      </div>
+      <p class="local-note">Partie und Analyse werden beim Schließen verworfen.</p>
+    </section>
+
+    <section id="review-panel" class="review-panel" aria-label="Partieübersicht" hidden>
+      <div class="review-heading">
+        <div><h2>Partieübersicht <span id="result" class="result"></span></h2>
+          <p id="status" role="status">Stockfish wird gestartet …</p></div>
+        <button id="cancel" class="plain" type="button">Abbrechen</button>
+      </div>
+      <progress id="progress" value="0" max="1" aria-label="Analysefortschritt"></progress>
+
+      <div class="scores" id="scores"></div>
+      <section class="coach" aria-label="Zugdetails">
+        <div class="coach-head">
+          <span id="move-badge" class="badge" hidden></span>
+          <div><h3 id="move-title">Startstellung</h3><p id="move-subtitle">Wähle einen Zug, um ihn anzusehen.</p></div>
+          <output id="move-evaluation" class="evaluation">–</output>
+        </div>
+        <div id="explanation" class="explanation" hidden>
+          <p id="explanation-text"></p>
+          <p id="line-text" class="line-text"></p>
+        </div>
+        <div class="coach-actions">
+          <button id="best" type="button" class="secondary" disabled><span data-icon="star"></span><span id="best-text">Bestzug</span></button>
+          <button id="explain" type="button" class="secondary" aria-controls="explanation" aria-expanded="false" disabled>
+            <span data-icon="bulb"></span> Erklärung
+          </button>
+          <button id="key-next" type="button" class="primary" disabled><span data-icon="right"></span> Schlüsselzug</button>
+        </div>
+      </section>
+
+      <div class="moves-panel" aria-label="Zugliste">
+        <div class="move-head"><span>Zug</span><span>Weiß</span><span>Schwarz</span></div>
+        <div id="moves" class="moves"></div>
+      </div>
+      <div class="graph-panel">
+        <div class="graph-label"><span>Vorteil Weiß</span><span>Vorteil Schwarz</span></div>
+        <svg id="graph" viewBox="0 0 480 72" preserveAspectRatio="none" role="img"
+             aria-label="Bewertungsverlauf, anklicken zum Zugwechsel"></svg>
+      </div>
+
+      <nav class="navigation" aria-label="Partienavigation">
+        <button id="first" class="secondary icon-button" type="button" title="Zur Startstellung" aria-label="Zur Startstellung" data-icon="first"></button>
+        <button id="previous" class="secondary icon-button" type="button" title="Vorheriger Zug" aria-label="Vorheriger Zug" data-icon="previous"></button>
+        <button id="play" class="secondary icon-button" type="button" title="Abspielen" aria-label="Abspielen" data-icon="play"></button>
+        <button id="next" class="secondary icon-button" type="button" title="Nächster Zug" aria-label="Nächster Zug" data-icon="next"></button>
+        <button id="last" class="secondary icon-button" type="button" title="Zum letzten Zug" aria-label="Zum letzten Zug" data-icon="last"></button>
+        <span id="position-label" class="position-label">Startstellung</span>
+      </nav>
+
+      <div class="try-row">
+        <button id="try-move" class="secondary" type="button" hidden>Vor dem Zug ausprobieren</button>
+        <button id="back-to-game" class="plain" type="button" hidden>Zurück zur Partie</button>
+        <p id="variation-info" class="line-note" role="status" hidden></p>
+        <button id="reply-play" class="plain" type="button" hidden>Antwort spielen</button>
+      </div>
+
+      <details id="statistics" class="statistics">
+        <summary><span data-icon="chart"></span> Zugstatistik <span class="expand" data-icon="down"></span></summary>
+        <div id="counts"></div>
+      </details>
+      <div class="share-row">
+        <button id="reference" class="plain" type="button" aria-expanded="false" aria-controls="share-panel" disabled>
+          Originalnote <span data-icon="down"></span>
+        </button>
+        <button id="share" class="plain" type="button" disabled>
+          <span data-icon="share"></span> Vergleich kopieren
+        </button>
+      </div>
+      <div id="share-panel" class="share-panel" hidden>
+        <label for="original">Chess.com-Note</label>
+        <div class="share-controls">
+          <select id="original"><option value="">Noch nicht eingetragen</option></select>
+          <span id="original-icon" class="badge" hidden></span>
+          <button id="copy" type="button" class="secondary"><span data-icon="copy"></span> Kopieren</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <dialog id="promotion" class="promotion">
+    <p>Figur für die Umwandlung wählen</p>
+    <div id="promotion-options" class="try-row"></div>
+  </dialog>
+</body>
+</html>

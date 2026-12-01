@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs><linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+<stop stop-color="#fff1cc"/><stop offset=".44" stop-color="#dfb881"/><stop offset="1" stop-color="#ab7548"/>
+</linearGradient></defs>
+<ellipse cx="33" cy="58" rx="23" ry="3" fill="#170f0a" opacity=".28"/>
+<g fill="url(#wood)" stroke="#59402a" stroke-width="1.7" stroke-linejoin="round">
+<path d="M20 43h24c-1-5-5-7-7-12a11 11 0 1 0-10 0c-2 5-6 7-7 12z"/>
+<path d="M18 43h28l1 6c4 1 6 3 6 6v2H11v-2c0-3 2-5 6-6z"/>
+</g>
+<path d="M25 37h14M19 47h26m-30 7h34" fill="none" stroke="#fff6df" stroke-width="1.3" opacity=".65" stroke-linecap="round"/>
+</svg>

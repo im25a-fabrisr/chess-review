@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.local/
+dist/
+build/
+engine/
+.env
+.env.*
+*.pgn
+*.zip
+*.exe

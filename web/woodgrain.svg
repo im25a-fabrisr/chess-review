@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="240" viewBox="0 0 860 240">
+  <defs>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".006 .28" numOctaves="3" seed="11" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 .63  0 0 0 0 .38  0 0 0 0 .24  1 0 0 0 -.26"/>
+    </filter>
+  </defs>
+  <rect width="860" height="240" filter="url(#grain)" opacity=".40"/>
+  <g fill="none" stroke="#140904" opacity=".22">
+    <path d="M-30 38C120 49 181 17 314 32S499 57 573 36 691 24 892 36"/>
+    <path d="M-33 43C120 54 182 26 314 39S498 64 576 43 694 32 887 40"/>
+    <path d="M-30 79C185 74 93 99 259 92S446 70 488 82 579 103 684 82 790 77 888 82"/>
+    <path d="M-30 86C185 81 93 105 259 98S445 78 488 89 582 112 685 90 791 84 889 89"/>
+    <path d="M-40 127C124 135 202 118 309 126S449 161 529 143 699 109 881 132"/>
+    <path d="M-40 134C124 142 202 123 309 133S450 168 531 150 698 117 882 138"/>
+    <path d="M-31 174C125 159 284 190 369 179S507 170 556 182 709 203 894 180"/>
+    <path d="M-31 181C125 168 280 197 367 185S504 177 558 188 721 208 893 186"/>
+    <path d="M-31 217C96 211 232 216 332 221S508 206 573 216 741 218 883 216"/>
+  </g>
+</svg>
