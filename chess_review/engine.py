@@ -18,7 +18,8 @@ from .openings import book_moves
 from .review import Line, MoveReview, Score, grade
 
 
-BINARY = "stockfish-windows-x86-64-sse41-popcnt.exe"
+ENGINE_NAME = "Stockfish 19"
+BINARY = "stockfish-windows-x86-64-universal.exe"
 _INFO = re.compile(r"\bdepth (\d+).*?\bmultipv (\d+) score (cp|mate) (-?\d+)(.*?)\bpv (.+)$")
 
 
@@ -45,11 +46,16 @@ DEFAULT_PROFILE = Profile()
 
 
 def engine_path() -> Path:
-    base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
-    for candidate in (base / "engine" / BINARY, base / "engine" / "stockfish" / BINARY):
-        if candidate.is_file():
-            return candidate
-    raise AnalysisError("Stockfish fehlt. Entpacke den gesamten portablen Ordner erneut.")
+    if getattr(sys, "frozen", False):
+        candidate = Path(sys.executable).parent / "engine" / BINARY
+        missing = "Stockfish 19 fehlt. Entpacke den gesamten portablen Ordner erneut."
+    else:
+        project = Path(__file__).resolve().parents[1]
+        candidate = project / "engine" / "stockfish-19" / "stockfish" / BINARY
+        missing = "Stockfish 19 fehlt. Entpacke das offizielle Windows-x64-Archiv in engine/stockfish-19."
+    if not candidate.is_file():
+        raise AnalysisError(missing)
+    return candidate
 
 
 class UciEngine:
@@ -99,6 +105,9 @@ class UciEngine:
                 continue
             if line is None:
                 raise AnalysisError("Stockfish wurde unerwartet beendet.")
+            if line.startswith("info string CRITICAL ERROR:"):
+                detail = line.removeprefix("info string CRITICAL ERROR:").strip()
+                raise AnalysisError(f"Stockfish hat die Analyse abgebrochen. {detail}")
             yield line
             if line.startswith(ending):
                 return
@@ -106,7 +115,7 @@ class UciEngine:
 
     def start(self) -> str:
         self._send("uci")
-        name = "Stockfish 18"
+        name = "Stockfish"
         for line in self._receive("uciok", 12):
             if line.startswith("id name "):
                 name = line.removeprefix("id name ")

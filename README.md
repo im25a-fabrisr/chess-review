@@ -29,8 +29,8 @@ Drei öffentliche Rapid-Partien derselben Spielerin wurden mit dem Standardprofi
 
 ## Aus dem Quellcode starten oder packen
 
-Installiere `requirements.txt` mit Python 3.12 und entpacke das [offizielle Stockfish-18-Archiv für Windows x86-64 SSE4.1/POPCNT](https://github.com/official-stockfish/Stockfish/releases/tag/sf_18) unter `engine\stockfish`. Erzeuge mit `python scripts/make_pieces.py` die Brettgrafiken. Danach startet `python app.py` die App. `build.ps1 -PythonExe <Pfad zu python.exe>` baut den portablen Ordner. Der mitgelieferte Build setzt keinen lokal installierten Python voraus. Über `ChessReview.exe --classic` lässt sich die vorherige Oberfläche öffnen.
+Installiere `requirements.txt` mit Python 3.12 und entpacke das [offizielle Stockfish-19-Archiv für Windows x86-64](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19) nach `engine\stockfish-19`. Die EXE liegt danach unter `engine\stockfish-19\stockfish`. Erzeuge mit `python scripts/make_pieces.py` die Brettgrafiken. Danach startet `python app.py` die App. `build.ps1 -PythonExe <Pfad zu python.exe>` baut den portablen Ordner. Mit `-VersionFolder v0.3.1` entsteht er unter `dist\v0.3.1\ChessReview`. Der mitgelieferte Build setzt keinen lokal installierten Python voraus. Über `ChessReview.exe --classic` lässt sich die vorherige Oberfläche öffnen.
 
 Tests ausführen: `python -m unittest discover -s tests -v`. Die HTML-Oberfläche lässt sich zusätzlich mit `python scripts/verify_html.py` im Windows-Renderer prüfen.
 
-Engine: [Stockfish 18](https://github.com/official-stockfish/Stockfish/tree/sf_18), GPLv3. Die Stockfish-Lizenz liegt im `engine`-Unterordner des portablen Pakets. Die HTML-Ansicht verwendet eigene Holzfiguren. Die klassische Ansicht benutzt Brettfiguren aus [python-chess](https://github.com/niklasf/python-chess).
+Die Engine [Stockfish 19](https://github.com/official-stockfish/Stockfish/tree/sf_19) steht unter GPLv3. Die Stockfish-Lizenz liegt im `engine`-Unterordner des portablen Pakets. Die HTML-Ansicht verwendet eigene Holzfiguren. Die klassische Ansicht benutzt Brettfiguren aus [python-chess](https://github.com/niklasf/python-chess).

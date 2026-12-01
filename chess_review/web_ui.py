@@ -16,7 +16,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMainWindow
 
 from . import VERSION
-from .engine import AnalysisCancelled, DEFAULT_PROFILE, Profile, analyse_position
+from .engine import AnalysisCancelled, DEFAULT_PROFILE, ENGINE_NAME, Profile, analyse_position
 from .game import Game, PgnError, parse_pgn, read_pgn
 from .review import CLASSIFIER, REVIEW_LABELS, Line, MoveReview, expected_points, game_accuracy, game_rating, rating_decisions
 from .ui import Worker
@@ -112,7 +112,7 @@ class ReviewBridge(QObject):
         self.variation_worker: VariationWorker | None = None
         self.pending_variation: tuple[chess.Board, int] | None = None
         self.reviews: list[MoveReview] = []
-        self.engine_name = "Stockfish 18"
+        self.engine_name = ENGINE_NAME
         self.error = ""
 
     def send(self, kind: str, data) -> None:
@@ -252,6 +252,7 @@ class ReviewBridge(QObject):
     @Slot(str)
     def _engine_started(self, name: str) -> None:
         self.engine_name = name
+        self.send("engine", name)
 
     @Slot(object)
     def _received(self, review: MoveReview) -> None:

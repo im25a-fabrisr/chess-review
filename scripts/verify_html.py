@@ -42,6 +42,8 @@ def main():
 
     js("el('pgn').value = '1. f3 a6 2. g4 e5 3. a3 Qh4# 0-1'; el('start').click()")
     wait_for(lambda: js("el('status').textContent.includes('6 Halbzüge analysiert')"))
+    assert window.bridge.engine_name == "Stockfish 19"
+    assert js("el('engine-name').textContent") == "Stockfish 19 · Offline"
     assert js("document.querySelectorAll('#moves .badge').length") == 6
     assert js("document.querySelectorAll('#scores .metric-value').length") == 4
     assert js("document.querySelectorAll('#graph .dot').length") > 0

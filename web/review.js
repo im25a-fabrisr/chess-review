@@ -593,6 +593,7 @@ function openReview(data) {
 function receive(raw) {
   const {type, data} = JSON.parse(raw);
   if (type === "game") openReview(data);
+  if (type === "engine") el("engine-name").textContent = data + " · Offline";
   if (type === "move") addReview(data);
   if (type === "finished") {
     analysing = false;

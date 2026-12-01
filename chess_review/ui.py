@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import VERSION
-from .engine import AnalysisCancelled, DEFAULT_PROFILE, Profile, analyse_game
+from .engine import AnalysisCancelled, DEFAULT_PROFILE, ENGINE_NAME, Profile, analyse_game
 from .game import Game, PgnError, parse_pgn, read_pgn
 from .review import CLASSIFIER, REVIEW_LABELS, Line, MoveReview, game_accuracy, game_rating, rating_decisions
 from .views import BoardView, EvalChart, LABEL_COLORS, LABEL_SYMBOLS, MINT, PLAYED
@@ -104,7 +104,7 @@ class ReviewWindow(QMainWindow):
         self.game: Game | None = None
         self.reviews: list[MoveReview] = []
         self.worker: Worker | None = None
-        self.engine_name = "Stockfish 18"
+        self.engine_name = ENGINE_NAME
         self.ply = 0
         self.flipped = False
         self.active_line: Line | None = None
@@ -135,7 +135,8 @@ class ReviewWindow(QMainWindow):
         header_layout.addWidget(brand)
         header_layout.addWidget(label("Chess Review", "appTitle"))
         header_layout.addStretch()
-        header_layout.addWidget(label("Offline · Stockfish 18", "secondary"))
+        self.engine_header = label(f"Offline · {self.engine_name}", "secondary")
+        header_layout.addWidget(self.engine_header)
         self.new_button = button("Neue PGN", self.show_import)
         header_layout.addWidget(self.new_button)
         layout.addWidget(header)
@@ -427,6 +428,7 @@ class ReviewWindow(QMainWindow):
 
     def _engine_ready(self, name: str) -> None:
         self.engine_name = name
+        self.engine_header.setText(f"Offline · {name}")
         self.engine_status.setText(f"{name}  ·  {self.profile.description()}")
         self._set_progress(f"Analysiere 0 von {len(self.game.moves)} Halbzügen …")
 
