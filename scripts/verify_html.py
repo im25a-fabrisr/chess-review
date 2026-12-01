@@ -45,6 +45,8 @@ def main():
     assert js("document.querySelectorAll('#moves .badge').length") == 6
     assert js("document.querySelectorAll('#scores .metric-value').length") == 4
     assert js("document.querySelectorAll('#graph .dot').length") > 0
+    assert js("select(0); select(1); reducedMotion.matches || !!el('board').querySelector('img.sliding')")
+    assert js("document.querySelectorAll('#counts .count-row').length") == 12
     print("Stockfish returned 6 annotated moves", flush=True)
 
     js("cells[1].click(); el('best').click(); el('explain').click()")

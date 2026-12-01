@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMainWind
 from . import VERSION
 from .engine import AnalysisCancelled, DEFAULT_PROFILE, Profile, analyse_position
 from .game import Game, PgnError, parse_pgn, read_pgn
-from .review import CLASSIFIER, REVIEW_LABELS, Line, MoveReview, expected_points, game_accuracy, game_rating
+from .review import CLASSIFIER, REVIEW_LABELS, Line, MoveReview, expected_points, game_accuracy, game_rating, rating_decisions
 from .ui import Worker
 
 
@@ -285,6 +285,9 @@ class ReviewBridge(QObject):
                     "accuracy": game_accuracy(self.reviews, color),
                     "rating": rating.rating if rating else None,
                     "low": rating.low if rating else None, "high": rating.high if rating else None,
+                    "rough": rating.rough if rating else False,
+                    "detail": rating.detail if rating else "",
+                    "decisions": len(rating_decisions(self.reviews, color)),
                 }
         else:
             status = f"Abgebrochen · {len(self.reviews)} von {total} Halbzügen verfügbar"
@@ -296,7 +299,7 @@ class ReviewBridge(QObject):
             return
         review = self.reviews[index]
         board = self.game.positions[index]
-        reference = original if original in (*REVIEW_LABELS, "Miss") else ""
+        reference = original if original in REVIEW_LABELS else ""
         lines = [
             f"Chess Review {VERSION} · {CLASSIFIER}",
             f"Zug: {self.game.move_name(index)}",

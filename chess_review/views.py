@@ -20,11 +20,12 @@ INK = "#131b24"
 MUTED = "#a4b7c6"
 LABEL_COLORS = {
     "Brilliant": "#69e2d2", "Great": "#9dbafa", "Best": "#86e0aa", "Excellent": "#b7dca0",
-    "Good": "#bac6cf", "Book": "#dfb798", "Inaccuracy": "#efcf7d", "Mistake": "#f4ad75", "Blunder": "#fc939b",
+    "Good": "#bac6cf", "Book": "#dfb798", "Inaccuracy": "#efcf7d", "Mistake": "#f4ad75",
+    "Miss": "#f6a58f", "Blunder": "#fc939b", "Forced": "#c7c2bc",
 }
 LABEL_SYMBOLS = {
     "Brilliant": "!!", "Great": "!", "Best": "★", "Excellent": "✓",
-    "Good": "•", "Book": "B", "Inaccuracy": "?!", "Mistake": "?", "Blunder": "??",
+    "Good": "•", "Book": "B", "Inaccuracy": "?!", "Mistake": "?", "Miss": "×", "Blunder": "??", "Forced": "□",
 }
 
 

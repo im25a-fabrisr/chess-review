@@ -106,6 +106,38 @@ class GradeTests(unittest.TestCase):
         self.assertEqual(game_accuracy(reviews, chess.WHITE), 100)
         self.assertIsNone(game_rating(game, reviews, chess.WHITE))
 
+    def test_game_rating_can_use_pgn_without_clock_or_rating(self):
+        game = parse_pgn("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 *")[0]
+        reviews = []
+        for index, move in enumerate(game.moves):
+            line = Line(Score(40), (move,), 20)
+            reviews.append(grade(game, index, (line,), line))
+        estimate = game_rating(game, reviews, chess.WHITE)
+        self.assertIsNotNone(estimate)
+        self.assertTrue(estimate.rough)
+        self.assertIn("ohne bekannte Bedenkzeit", estimate.detail)
+
+    def test_one_legal_move_is_forced(self):
+        game = parse_pgn('[SetUp "1"]\n[FEN "7k/R7/6K1/8/8/8/8/8 b - - 0 1"]\n\n1... Kg8 *')[0]
+        line = Line(Score(-200), (game.moves[0],), 20)
+        self.assertEqual(grade(game, 0, (line,), line, opening="").label, "Forced")
+
+    def test_mate_in_one_missed_while_still_winning(self):
+        game = parse_pgn('[SetUp "1"]\n[FEN "7k/8/5KQ1/8/8/8/8/8 w - - 0 1"]\n\n1. Qg5 *')[0]
+        board = game.positions[0]
+        best = Line(Score(mate=1), (board.parse_san("Qg7#"),), 20)
+        played = Line(Score(900), (game.moves[0],), 20)
+        review = grade(game, 0, (best, played), played)
+        self.assertEqual(review.label, "Miss")
+        self.assertLess(review.accuracy, 100)
+
+    def test_big_drop_without_material_is_not_blunder(self):
+        game = parse_pgn("1. a3 *")[0]
+        board = game.positions[0]
+        best = Line(Score(40), (board.parse_san("e4"),), 20)
+        played = Line(Score(-300), (game.moves[0],), 20)
+        self.assertEqual(grade(game, 0, (best, played), played).label, "Mistake")
+
 
 class StockfishTests(unittest.TestCase):
     def test_mate_and_legal_lines(self):

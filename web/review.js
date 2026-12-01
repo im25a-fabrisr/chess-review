@@ -30,10 +30,10 @@ const ICONS = {
 
 const LABELS = {
   Brilliant: "!!", Great: "!", Best: "star", Excellent: "like", Good: "check",
-  Book: "book", Inaccuracy: "?!", Mistake: "?", Miss: "cross", Blunder: "??"
+  Book: "book", Inaccuracy: "?!", Mistake: "?", Miss: "cross", Blunder: "??", Forced: "□"
 };
-const LOCAL_LABELS = Object.keys(LABELS).filter(name => name !== "Miss");
-const KEY_LABELS = new Set(["Brilliant", "Great", "Inaccuracy", "Mistake", "Blunder"]);
+const LOCAL_LABELS = Object.keys(LABELS);
+const KEY_LABELS = new Set(["Brilliant", "Great", "Inaccuracy", "Mistake", "Miss", "Blunder"]);
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR";
 const FILES = "abcdefgh";
 const SPACE = "http://www.w3.org/2000/svg";
@@ -55,6 +55,8 @@ let gesture = null;
 let selectedSquare = null;
 let practiceRequest = 0;
 let practiceError = "";
+let boardView = {key: "", fen: "", flipped: false};
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 function svgNode(tag, attributes) {
   const node = document.createElementNS(SPACE, tag);
@@ -152,7 +154,75 @@ function renderArrows() {
   el("clear-arrows").disabled = !userArrows.size;
 }
 
-function renderBoard() {
+function pieceAsset(piece) {
+  return "pieces/" + (piece === piece.toUpperCase() ? "w" : "b") + piece.toUpperCase() + ".svg";
+}
+
+function pieceAt(pieces, square) {
+  return pieces[(8 - Number(square[1])) * 8 + FILES.indexOf(square[0])];
+}
+
+function animateTurn(uci, reverse, oldFen, newFen) {
+  if (!uci || reducedMotion.matches) return;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  const start = reverse ? to : from;
+  const target = reverse ? from : to;
+  const oldPieces = boardPieces(oldFen);
+  const newPieces = boardPieces(newFen);
+  const visualPiece = pieceAt(oldPieces, start);
+  const cell = square => el("board").querySelector("[data-square='" + square + "']");
+  const size = el("board").clientWidth / 8;
+  const duration = 155;
+  const easing = "cubic-bezier(.22,.75,.3,1)";
+  function slide(source, destination, image) {
+    if (!image) return;
+    const [x0, y0] = positionFor(source);
+    const [x1, y1] = positionFor(destination);
+    image.classList.add("sliding");
+    image.animate([
+      {transform: "translate(" + ((x0 - x1) * size) + "px," + ((y0 - y1) * size) + "px)"},
+      {transform: "translate(0,0)"},
+    ], {duration, easing}).onfinish = () => image.classList.remove("sliding");
+  }
+  const moving = cell(target)?.querySelector("img");
+  if (!visualPiece || !moving) return;
+  slide(start, target, moving);
+  if (uci.length === 5) {
+    const promoted = moving.src;
+    moving.src = pieceAsset(visualPiece);
+    setTimeout(() => { moving.src = promoted; }, duration);
+  }
+  if (/k/i.test(visualPiece) && Math.abs(FILES.indexOf(from[0]) - FILES.indexOf(to[0])) === 2) {
+    const kingSide = to[0] === "g";
+    const rookFrom = (kingSide ? "h" : "a") + from[1];
+    const rookTo = (kingSide ? "f" : "d") + from[1];
+    const rookTarget = reverse ? rookFrom : rookTo;
+    slide(reverse ? rookTo : rookFrom, rookTarget, cell(rookTarget)?.querySelector("img"));
+  }
+  let capture = to;
+  const earlier = reverse ? newPieces : oldPieces;
+  if (/p/i.test(visualPiece) && from[0] !== to[0] && !pieceAt(earlier, to)) capture = to[0] + from[1];
+  const taken = pieceAt(earlier, capture);
+  if (taken && (taken === taken.toUpperCase()) !== (visualPiece === visualPiece.toUpperCase())) {
+    const square = cell(capture);
+    if (reverse) {
+      square?.querySelector("img")?.animate([{opacity: 0}, {opacity: 1}], {duration});
+    } else {
+      const fading = document.createElement("img");
+      fading.className = "fading-piece";
+      fading.src = pieceAsset(taken);
+      fading.alt = "";
+      square?.append(fading);
+      fading.animate([{opacity: .9}, {opacity: 0}], {duration: 115}).onfinish = () => fading.remove();
+    }
+  }
+  cell(target)?.querySelector(".on-square")?.animate(
+    [{opacity: 0, transform: "scale(.72)", offset: 0}, {opacity: 0, offset: .46},
+     {opacity: 1, transform: "scale(1)"}], {duration: 220, easing});
+}
+
+function renderBoard(uci = null, reverse = false) {
   const reviewed = currentReview();
   const move = game && ply ? game.moves[ply - 1] : null;
   const branch = variation ? variation.steps[variationStep - 1] : null;
@@ -164,32 +234,38 @@ function renderBoard() {
   const fragment = document.createDocumentFragment();
   const highlight = played?.slice(0, 4).match(/../g) || [];
   const comparison = comparing ? reviewed.playedUci.slice(0, 4).match(/../g) : [];
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const file = flipped ? 7 - col : col;
-      const rank = flipped ? 7 - row : row;
-      const square = FILES[file] + (8 - rank);
-      const child = document.createElement("div");
-      child.className = "square" + ((file + rank) % 2 ? " dark" : "");
-      child.dataset.square = square;
-      child.classList.toggle("selected", selectedSquare === square);
-      if (highlight.includes(square)) child.classList.add("marked");
-      if (comparison.includes(square)) child.classList.add("compared");
-      const piece = pieces[rank * 8 + file];
-      if (piece && /^[pnbrqk]$/i.test(piece)) {
-        const img = document.createElement("img");
-        const color = piece === piece.toUpperCase() ? "w" : "b";
-        img.src = "pieces/" + color + piece.toUpperCase() + ".svg";
-        img.alt = "";
-        child.append(img);
+  const key = [fen, flipped, played, comparison.join(""), variation ? "" : reviewed?.label, selectedSquare].join("|");
+  if (key !== boardView.key) {
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const file = flipped ? 7 - col : col;
+        const rank = flipped ? 7 - row : row;
+        const square = FILES[file] + (8 - rank);
+        const child = document.createElement("div");
+        child.className = "square" + ((file + rank) % 2 ? " dark" : "");
+        child.dataset.square = square;
+        child.classList.toggle("selected", selectedSquare === square);
+        if (highlight.includes(square)) child.classList.add("marked");
+        if (comparison.includes(square)) child.classList.add("compared");
+        const piece = pieces[rank * 8 + file];
+        if (piece && /^[pnbrqk]$/i.test(piece)) {
+          const img = document.createElement("img");
+          img.src = pieceAsset(piece);
+          img.alt = "";
+          child.append(img);
+        }
+        if (col === 0) child.append(textNode("span", 8 - rank, "coordinate rank"));
+        if (row === 7) child.append(textNode("span", FILES[file], "coordinate file"));
+        if (!variation && reviewed && highlight[1] === square) child.append(badge(reviewed.label, "on-square"));
+        fragment.append(child);
       }
-      if (col === 0) child.append(textNode("span", 8 - rank, "coordinate rank"));
-      if (row === 7) child.append(textNode("span", FILES[file], "coordinate file"));
-      if (!variation && reviewed && highlight[1] === square) child.append(badge(reviewed.label, "on-square"));
-      fragment.append(child);
     }
+    board.replaceChildren(fragment);
+    if (boardView.fen && boardView.fen !== fen && boardView.flipped === flipped) {
+      animateTurn(uci, reverse, boardView.fen, fen);
+    }
+    boardView = {key, fen, flipped};
   }
-  board.replaceChildren(fragment);
   board.setAttribute("aria-label", "Schachbrett · " + (variation ? "Engine-Variante" : move?.name || "Startstellung"));
   renderArrows();
   const first = reviews[0];
@@ -246,14 +322,17 @@ function scoreCard(side) {
   const metrics = textNode("div", "", "metrics");
   const accuracy = info?.accuracy === null || info?.accuracy === undefined ? "–" :
     new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(info.accuracy) + " %";
-  const rating = info?.rating ? "≈ " + info.rating.toLocaleString("de-DE") : (viewStats ? "Zu wenig Daten" : "–");
+  const rating = info?.rating ? "≈ " + info.rating.toLocaleString("de-DE") :
+    (viewStats ? info.decisions + "/4 Züge" : "–");
   for (const [title, value] of [["Accuracy", accuracy], ["Spiel-Elo", rating]]) {
     const metric = textNode("div", "");
     metric.append(textNode("span", title, "metric-name"));
-    const score = textNode("strong", value, "metric-value" + (value === "Zu wenig Daten" ? " unrated" : ""));
-    score.title = title === "Accuracy" ? "Lokal nach der Lichess-Methode berechnet" :
-      (info?.rating ? "Vergleichsbereich " + info.low + "–" + info.high + " Elo (Rapid)" : "Schätzung für diese Partie");
+    const score = textNode("strong", value, "metric-value" + (value.endsWith(" Züge") ? " unrated" : ""));
+    score.title = title === "Accuracy" ? "Lokale Annäherung an die Chess.com-Skala" :
+      (info?.rating ? info.detail + " · Schätzbereich " + info.low + "–" + info.high + " Elo" :
+        "Mindestens vier bewertbare Züge außerhalb der Theorie pro Seite");
     metric.append(score);
+    if (title === "Spiel-Elo" && info?.rough) metric.append(textNode("small", "Grobe Schätzung", "metric-note"));
     metrics.append(metric);
   }
   card.append(metrics);
@@ -378,6 +457,8 @@ function showShare(visible) {
 
 function select(nextPly, scroll = true) {
   const target = fraction(nextPly, 0, game.moves.length);
+  const reverse = target < ply;
+  const uci = !variation && Math.abs(target - ply) === 1 ? game.moves[Math.min(target, ply)].uci : null;
   if (target !== ply || variation) clearBoardMarks();
   practiceRequest++;
   bridge?.cancelVariation();
@@ -396,7 +477,7 @@ function select(nextPly, scroll = true) {
   const cell = cells[ply - 1];
   cell?.setAttribute("aria-current", "true");
   if (scroll) cell?.scrollIntoView({block: "nearest", inline: "nearest"});
-  renderBoard();
+  renderBoard(uci, reverse);
   renderCoach();
   renderNavigation();
   renderGraph();
@@ -434,8 +515,10 @@ function step(delta) {
   if (variation) {
     clearBoardMarks();
     practiceError = "";
-    variationStep = fraction(variationStep + delta, 0, variation.steps.length);
-    renderBoard();
+    const target = fraction(variationStep + delta, 0, variation.steps.length);
+    const uci = target !== variationStep ? variation.steps[Math.min(target, variationStep)].uci : null;
+    variationStep = target;
+    renderBoard(uci, delta < 0);
     renderNavigation();
   } else {
     select(ply + delta);
@@ -595,7 +678,7 @@ function playFromBoard(uci) {
     if (result.outcome) result.estimate = {evaluation: result.outcome.text, points: result.outcome.points};
     variation = {origin, steps: [...steps, {...result, request}], manual: true};
     variationStep = variation.steps.length;
-    renderBoard();
+    renderBoard(result.uci);
     renderCoach();
     renderNavigation();
   });
@@ -688,7 +771,7 @@ el("flip").addEventListener("click", () => {
   drawPlayers();
   renderBoard();
 });
-el("arrows-mode").addEventListener("change", renderBoard);
+el("arrows-mode").addEventListener("change", () => renderBoard());
 el("start").addEventListener("click", () => bridge?.importPgn(el("pgn").value));
 el("open-file").addEventListener("click", () => bridge?.openPgn());
 el("new-pgn").addEventListener("click", () => {

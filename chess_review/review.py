@@ -3,7 +3,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from dataclasses import dataclass
 from math import exp
-from statistics import fmean, pstdev
+from statistics import fmean
 
 import chess
 
@@ -11,14 +11,14 @@ from .game import Game
 
 
 LABELS = ("Brilliant", "Great", "Best", "Excellent", "Good", "Inaccuracy", "Mistake", "Blunder")
-REVIEW_LABELS = (*LABELS[:5], "Book", *LABELS[5:])
+REVIEW_LABELS = (*LABELS[:5], "Book", *LABELS[5:-1], "Miss", "Blunder", "Forced")
 LOSS_LIMITS = (0.02, 0.05, 0.10, 0.20)
 KINDS = {
     chess.PAWN: "Bauer", chess.KNIGHT: "Springer", chess.BISHOP: "Läufer",
     chess.ROOK: "Turm", chess.QUEEN: "Dame",
 }
 MATERIAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
-CLASSIFIER = "XP-0.2"
+CLASSIFIER = "XP-0.3"
 
 
 @dataclass(frozen=True)
@@ -94,8 +94,8 @@ def expected_points(score: Score, rating: int | None = None) -> float:
         return float(score.mate > 0)
     # The public Lichess curve is the neutral starting point. The rating adjustment
     # is a separate, provisional approximation of human conversion chances.
-    rating_factor = 1.0 if rating is None else _clamp(1 + (rating - 1500) / 9000, .85, 1.15)
-    cp = _clamp(score.cp, -1000, 1000)
+    rating_factor = 1.0 if rating is None else .73 + .27 * _clamp((rating - 2600) / 400, 0, 1)
+    cp = _clamp(score.cp, -2400, 2400)
     return 1 / (1 + exp(-.00368208 * rating_factor * cp))
 
 
@@ -103,6 +103,10 @@ def move_accuracy(lost_points: float) -> float:
     if lost_points <= 0:
         return 100.0
     return _clamp(103.1668 * exp(-4.354 * lost_points) - 3.1669, 0, 100)
+
+
+def _review_accuracy(lost_points: float) -> float:
+    return _clamp(103.1668 * exp(-7 * lost_points) - 3.1669, 0, 100)
 
 
 def basic_label(loss: float, is_best: bool) -> str:
@@ -156,7 +160,7 @@ def _material_continuation(board: chess.Board, depth: int, budget: list[int]) ->
     return max(values, default=0)
 
 
-def _sacrifice(board: chess.Board, played: chess.Move) -> tuple[int, chess.Square, chess.Move] | None:
+def _sacrifice(board: chess.Board, played: chess.Move, minimum: int = 1) -> tuple[int, chess.Square, chess.Move] | None:
     if played.promotion:
         return None
     immediate_gain = _capture_value(board, played)
@@ -178,7 +182,7 @@ def _sacrifice(board: chess.Board, played: chess.Move) -> tuple[int, chess.Squar
         if refund is None:
             continue
         sustained_loss = min(immediate_loss, accepted_gain - immediate_gain - refund)
-        if sustained_loss <= 0 or _exchange(before, origin) >= sustained_loss:
+        if sustained_loss < minimum or _exchange(before, origin) >= sustained_loss:
             continue
         return piece, target, accept
     return None
@@ -208,8 +212,9 @@ def _great_reason(played_points: float, other_points: float, previous: MoveRevie
     return None
 
 
-def _special_label(game: Game, index: int, played: Line, other: Line,
+def _special_label(game: Game, index: int, played: Line, alternatives: tuple[Line, ...],
                    previous: MoveReview | None, loss: float, rating: int | None) -> tuple[str, str] | None:
+    other = alternatives[0]
     allowance = .022 if rating and rating < 1000 else .02
     if loss >= allowance or abs(played.depth - other.depth) > 1:
         return None
@@ -221,9 +226,11 @@ def _special_label(game: Game, index: int, played: Line, other: Line,
     material_left = sum(len(position.pieces(kind, color)) * MATERIAL[kind]
                         for kind in (chess.QUEEN, chess.ROOK, chess.KNIGHT, chess.BISHOP)
                         for color in chess.COLORS)
-    if played_points >= .45 and other_points < .90 and (material_left > 16 or gap >= minimum_gap):
-        evidence = _sacrifice(position, played.move)
-        if evidence:
+    if (not position.is_check() and played_points >= .45 and other_points < .93
+            and (material_left > 16 or gap >= minimum_gap)):
+        evidence = _sacrifice(position, played.move, minimum=1 if rating and rating < 1200 else 2)
+        quiet = next((line for line in alternatives if not _sacrifice(position, line.move)), None) if evidence else None
+        if quiet and played_points - expected_points(quiet.score, rating) >= .01:
             piece, target, accept = evidence
             board = game.positions[index + 1]
             figure = "eine Dame" if piece == chess.QUEEN else f"einen {KINDS[piece]}"
@@ -231,6 +238,13 @@ def _special_label(game: Game, index: int, played: Line, other: Line,
                 f"Du bietest auf {chess.square_name(target)} {figure} an. "
                 f"{board.san(accept)} ist möglich, doch der Zug hält der besten Verteidigung stand."
             )
+    after = game.positions[index + 1]
+    free_capture = position.is_capture(played.move) and not any(
+        move.to_square == played.move.to_square for move in after.generate_legal_captures()
+    )
+    if (free_capture or played.move.promotion or (played.score.mate or 0) > 0
+            or other_points >= .93):
+        return None
     if reason := _great_reason(played_points, other_points, previous, rating):
         return "Great", reason
     return None
@@ -250,48 +264,93 @@ def _explain(position: chess.Board, best: Line, played: Line, label: str, forced
     return f"Mit {position.san(best.move)} bewertet Stockfish die Stellung günstiger."
 
 
+def _material_change(position: chess.Board, line: Line, horizon: int) -> int:
+    board = position.copy(stack=False)
+    material = 0
+    for index, move in enumerate(line.pv[:horizon]):
+        material += (1 if index % 2 == 0 else -1) * _capture_value(board, move)
+        board.push(move)
+    return material
+
+
+def _tactical_label(position: chess.Board, best: Line, played: Line, base: str, loss: float,
+                    rating: int | None) -> tuple[str, str] | None:
+    before, after = best.score, played.score
+    if before.mate == 1 and after.mate != 1 and (after.mate or 0) >= 0:
+        return "Miss", "Stockfish sieht ein direktes Matt, das der gespielte Zug auslässt."
+    if (after.mate or 0) < 0 and (before.mate is None or before.mate > 0):
+        distance = abs(after.mate)
+        label = "Blunder" if distance <= 2 or (before.mate or 0) > 0 else "Mistake" if distance <= 5 else "Inaccuracy"
+        return label, f"Die beste Antwort erzwingt Matt in {distance}."
+    if (before.mate or 0) > 0 and after.mate is None:
+        if after.cp >= 200:
+            return "Miss", "Das erzwungene Matt geht verloren. Die Stellung bleibt im Vorteil."
+        base = "Mistake" if after.cp >= 0 else "Blunder"
+    if before.mate is not None and after.mate is not None and before.mate * after.mate > 0:
+        delay = (after.mate - before.mate)
+        if delay > 0:
+            return ("Excellent" if delay < 2 else "Good" if delay < 7 else "Inaccuracy",
+                    "Der Zug verändert die Distanz zum erzwungenen Matt.")
+    if base not in {"Inaccuracy", "Mistake", "Blunder"}:
+        return None
+    horizon = min(10, len(best.pv), len(played.pv))
+    if horizon > 2:
+        horizon -= horizon % 2
+    played_gain = _material_change(position, played, horizon)
+    direct_loss = (after.mate or 0) < 0 or played_gain <= -2
+    best_points = expected_points(before, rating)
+    played_points = expected_points(after, rating)
+    missed_win = best_points >= .70 > played_points >= .30
+    missed_material = _material_change(position, best, horizon) - played_gain >= 2
+    if (not direct_loss and (missed_win or missed_material)
+            and (base != "Inaccuracy" or best_points - played_points >= .10)):
+        return "Miss", "Der Zug lässt eine konkrete Gewinnchance aus."
+    if base == "Blunder" and not direct_loss:
+        return "Mistake", "Der Zug verschlechtert die Stellung deutlich. Die Variante zeigt weder unmittelbaren Figurenverlust noch erzwungenes Matt."
+    return base, _explain(position, best, played, base, False)
+
+
 def grade(game: Game, index: int, root_lines: tuple[Line, ...], played: Line,
           previous: MoveReview | None = None, opening: str | None = None) -> MoveReview:
     position = game.positions[index]
     best = root_lines[0]
     rating = game.player(position.turn).rating
     forced = position.legal_moves.count() == 1
-    is_best = best.move == played.move
-    loss = max(0.0, expected_points(best.score, rating) - expected_points(played.score, rating))
-    accuracy = move_accuracy(max(0.0, expected_points(best.score) - expected_points(played.score)))
+    loss = max(0.0, expected_points(best.score) - expected_points(played.score))
+    similar_cp = (best.score.mate is None and played.score.mate is None
+                  and abs(best.score.cp - played.score.cp) <= 10 and loss < .005)
+    is_best = best.move == played.move or similar_cp
+    accuracy = _review_accuracy(loss)
     label = basic_label(loss, is_best)
     explanation = _explain(position, best, played, label, forced)
-    if opening is not None:
+    if forced:
+        label = "Forced"
+    elif opening is not None and loss < .05:
         label = "Book"
         explanation = f"Bekannte Eröffnung · {opening}" if opening else "Der Zug ist Teil einer bekannten Eröffnungsfolge."
-    elif not forced:
-        other = next((line for line in root_lines if line.move != played.move), None)
-        if other is not None:
-            special = _special_label(game, index, played, other, previous, loss, rating)
+    elif game.positions[index + 1].is_checkmate():
+        label, explanation = "Best", "Der Zug setzt direkt matt."
+    else:
+        if not is_best:
+            tactical = _tactical_label(position, best, played, label, loss, rating)
+            if tactical is not None:
+                label, explanation = tactical
+        others = tuple(line for line in root_lines if line.move != played.move)
+        if others and label in {"Best", "Excellent"}:
+            special = _special_label(game, index, played, others, previous, loss, rating)
             if special is not None:
                 label, explanation = special
+    if label in {"Book", "Forced"}:
+        accuracy = 100.0
+    elif label == "Miss" and best.score.mate == 1:
+        accuracy = _review_accuracy(max(.10, loss))
     return MoveReview(index, position.turn, best, played, root_lines, label, loss,
                       accuracy, forced, explanation)
 
 
 def game_accuracy(reviews: list[MoveReview], color: chess.Color) -> float | None:
-    if not reviews:
-        return None
-    timeline = [expected_points(reviews[0].for_white(reviews[0].best))]
-    timeline.extend(expected_points(review.for_white(review.played)) for review in reviews)
-    window = min(8, max(2, len(reviews) // 10))
-    weights = []
-    for index in range(len(reviews)):
-        start = max(0, index - window + 2)
-        sample = timeline[start:start + window]
-        weights.append(_clamp(pstdev(sample) * 100, .5, 12))
-    pairs = [(review.accuracy, weights[index]) for index, review in enumerate(reviews)
-             if review.color == color and not review.forced]
-    if not pairs:
-        return None
-    average = sum(score * weight for score, weight in pairs) / sum(weight for _, weight in pairs)
-    harmonic = 0 if any(score == 0 for score, _ in pairs) else len(pairs) / sum(1 / score for score, _ in pairs)
-    return (average + harmonic) / 2
+    scores = [review.accuracy for review in reviews if review.color == color and not review.forced]
+    return _clamp(1.444 * fmean(scores) - 43.3, 0, 100) if scores else None
 
 
 # Observed Rapid accuracy percentiles by rating band, from the public Ginzoh/chess-review
@@ -302,6 +361,14 @@ RAPID_CURVE = (
     (1300, 67.91, 73.92, 80.94), (1500, 69.68, 76.42, 83.02), (1700, 69.81, 76.42, 83.02),
     (1900, 71.11, 76.82, 83.81), (2100, 75.26, 80.81, 86.04), (2300, 80.26, 84.20, 87.61),
     (2500, 80.26, 85.87, 89.71), (2700, 83.68, 88.56, 92.44),
+)
+BLITZ_CURVE = (
+    (100, 48.78, 62.24, 73.49), (300, 58.52, 66.28, 75.81), (500, 58.73, 68.70, 77.31),
+    (700, 61.54, 71.32, 78.61), (900, 64.49, 73.02, 79.67), (1100, 66.94, 74.80, 81.78),
+    (1300, 68.73, 75.25, 81.87), (1500, 69.04, 75.57, 83.24), (1700, 71.55, 77.48, 83.24),
+    (1900, 71.55, 77.98, 83.36), (2100, 73.31, 79.12, 84.21), (2300, 75.18, 81.06, 87.50),
+    (2500, 77.62, 82.49, 87.50), (2700, 78.29, 82.64, 87.50), (2900, 79.84, 84.18, 88.40),
+    (3100, 80.86, 86.46, 91.72), (3300, 83.82, 88.63, 92.74),
 )
 
 
@@ -332,20 +399,35 @@ class RatingEstimate:
     rating: int
     low: int
     high: int
+    rough: bool
+    detail: str
 
 
 def game_rating(game: Game, reviews: list[MoveReview], color: chess.Color) -> RatingEstimate | None:
-    if game.time_class != "rapid" or game.positions[0].fen() != chess.STARTING_FEN:
-        return None
-    decisions = [review for review in reviews if review.color == color and not review.forced]
-    if len(decisions) < 10:
+    decisions = rating_decisions(reviews, color)
+    if len(decisions) < 4:
         return None
     feature = _clamp(1.944 * fmean(_rating_feature(review) for review in decisions) - 93.5, 0, 100)
-    median = _interpolate([(row[2], row[0]) for row in RAPID_CURVE], feature)
-    low = _interpolate([(row[3], row[0]) for row in RAPID_CURVE], feature)
-    high = _interpolate([(row[1], row[0]) for row in RAPID_CURVE], feature)
+    time_class = game.time_class
+    curve = BLITZ_CURVE if time_class in {"blitz", "bullet"} else RAPID_CURVE
+    model = {"blitz": "Blitz", "rapid": "Rapid", "bullet": "grober Blitz-Vergleich für Bullet"}.get(
+        time_class, "grober Rapid-Vergleich ohne bekannte Bedenkzeit")
+    rough = len(decisions) < 10 or time_class not in {"rapid", "blitz"} or game.positions[0].fen() != chess.STARTING_FEN
+    median = _interpolate([(row[2], row[0]) for row in curve], feature)
+    low = _interpolate([(row[3], row[0]) for row in curve], feature)
+    high = _interpolate([(row[1], row[0]) for row in curve], feature)
     recorded = game.player(color).rating
     if recorded and "lichess.org" not in game.site.lower():
-        median = .70 * median + .30 * recorded
-    central = round(_clamp(median, 100, 3000) / 50) * 50
-    return RatingEstimate(central, min(central, round(low / 50) * 50), max(central, round(high / 50) * 50))
+        weight = min(.35, .35 * len(decisions) / 10)
+        median = recorded + _clamp(weight * (median - recorded), -600, 600)
+    central = round(_clamp(median, 100, 3500) / 50) * 50
+    padding = 350 if rough else 100
+    return RatingEstimate(
+        central, max(100, min(central - padding, round(low / 50) * 50)),
+        min(3500, max(central + padding, round(high / 50) * 50)),
+        rough, f"{model} · {len(decisions)} bewertete Züge",
+    )
+
+
+def rating_decisions(reviews: list[MoveReview], color: chess.Color) -> list[MoveReview]:
+    return [review for review in reviews if review.color == color and not review.forced and review.label != "Book"]

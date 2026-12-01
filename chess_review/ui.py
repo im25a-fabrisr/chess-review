@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 from . import VERSION
 from .engine import AnalysisCancelled, DEFAULT_PROFILE, Profile, analyse_game
 from .game import Game, PgnError, parse_pgn, read_pgn
-from .review import CLASSIFIER, REVIEW_LABELS, Line, MoveReview, game_accuracy, game_rating
+from .review import CLASSIFIER, REVIEW_LABELS, Line, MoveReview, game_accuracy, game_rating, rating_decisions
 from .views import BoardView, EvalChart, LABEL_COLORS, LABEL_SYMBOLS, MINT, PLAYED
 
 
@@ -230,7 +230,7 @@ class ReviewWindow(QMainWindow):
         box.addWidget(label("Accuracy", "secondary"), 1, 0)
         box.addWidget(label("Spiel-Elo", "secondary"), 1, 1)
         accuracy, rating = label("–", "score"), label("–", "score")
-        accuracy.setToolTip("Lokal berechnet nach der Lichess-Methode.")
+        accuracy.setToolTip("Lokale Annäherung an die Chess.com-Skala.")
         rating.setToolTip("Geschätztes Spielniveau in dieser Partie.")
         box.addWidget(accuracy, 2, 0)
         box.addWidget(rating, 2, 1)
@@ -494,12 +494,11 @@ class ReviewWindow(QMainWindow):
             estimate = game_rating(self.game, self.reviews, color) if complete else None
             rating.setStyleSheet("font-size: 12px;" if complete and estimate is None else "")
             rating.setText(f"≈ {estimate.rating:,}".replace(",", ".") if estimate else
-                           ("Zu wenig Daten" if complete else "–"))
+                           (f"{len(rating_decisions(self.reviews, color))}/4 Züge" if complete else "–"))
             if estimate:
-                rating.setToolTip(f"Geschätztes Niveau dieser Rapid-Partie. "
-                                  f"Typischer Vergleichsbereich: {estimate.low}–{estimate.high} Elo.")
+                rating.setToolTip(f"{estimate.detail} · Schätzbereich {estimate.low}–{estimate.high} Elo")
             else:
-                reason = ("Für diese Partie fehlen genügend Entscheidungen oder Rapid-Referenzen."
+                reason = ("Mindestens vier bewertbare Züge außerhalb der Theorie pro Seite."
                           if complete else "Verfügbar nach der vollständigen Analyse.")
                 rating.setToolTip(reason)
             counts = Counter(review.label for review in self.reviews if review.color == color)
@@ -664,7 +663,7 @@ class ReviewWindow(QMainWindow):
             return False
         name = self.reviews[index].label
         return name == text or (text == "Schlüsselzüge" and name in
-                                {"Brilliant", "Great", "Inaccuracy", "Mistake", "Blunder"})
+                                {"Brilliant", "Great", "Inaccuracy", "Mistake", "Miss", "Blunder"})
 
     def _apply_filter(self) -> None:
         if not hasattr(self, "moves"):

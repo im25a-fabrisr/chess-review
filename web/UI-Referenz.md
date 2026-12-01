@@ -21,7 +21,7 @@
 - **Inaccuracy:** Frage- und Ausrufezeichen für einen kleineren Nachteil.
 - **Mistake:** Fragezeichen für einen deutlichen Nachteil.
 - **Blunder:** zwei Fragezeichen für einen schweren Fehler.
-- **Book:** offenes Buch für Eröffnungstheorie. Die App gleicht die Eröffnungszüge lokal mit bekannten [Lichess-Eröffnungsfolgen](https://github.com/lichess-org/chess-openings) ab. **Miss:** Kreuz für eine verpasste Chance. Diese Note steht beim Abgleich als mögliche Chess.com-Originalnote zur Auswahl.
+- **Book** zeigt ein Buch für Eröffnungstheorie. Die App prüft dafür bekannte [Lichess-Eröffnungsfolgen](https://github.com/lichess-org/chess-openings). **Miss** zeigt ein Kreuz für eine verpasste Chance. **Forced** zeigt ein Quadrat für den einzigen legalen Zug.
 
 Alle Funktionszeichen sind eigene Vektorzeichnungen oder geläufige Schachnotation. Dieselben Abzeichen verbinden Zugliste, Brett, Erklärung und Statistik. Farbe ergänzt das Zeichen und den ausgeschriebenen Namen.
 

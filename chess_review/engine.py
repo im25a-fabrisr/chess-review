@@ -112,10 +112,13 @@ class UciEngine:
                 name = line.removeprefix("id name ")
         self._send(f"setoption name Threads value {self.profile.threads}")
         self._send("setoption name Hash value 96")
+        self.reset_position()
+        return name
+
+    def reset_position(self) -> None:
         self._send("ucinewgame")
         self._send("isready")
         list(self._receive("readyok", 12))
-        return name
 
     def search(self, board: chess.Board, variations: int, roots: list[chess.Move] | None = None,
                profile: Profile | None = None) -> tuple[Line, ...]:
@@ -184,9 +187,9 @@ def _analyse_move(engine: UciEngine, game: Game, index: int,
         played = Line(exact, (played.move,), played.depth)
         lines = tuple(played if line.move == played.move else line for line in lines)
     review = grade(game, index, lines, played, previous, opening)
-    if review.label in {"Great", "Brilliant"} and profile.depth >= 18 and outcome is None:
-        # Confirm exceptional ratings with a larger budget on the same legal alternatives.
-        deeper = replace(profile, depth=profile.depth + 3, nodes=profile.nodes * 2)
+    if review.label in {"Great", "Brilliant", "Miss", "Mistake", "Blunder"} and profile.depth >= 18 and outcome is None:
+        # Confirm important ratings with a larger budget on the same legal alternatives.
+        deeper = replace(profile, depth=profile.depth + 4, nodes=min(3_000_000, profile.nodes * 2))
         checked = engine.search(board, len(lines), [line.move for line in lines], deeper)
         if checked[0].depth > lines[0].depth:
             checked_played = next(line for line in checked if line.move == played_move)
@@ -205,11 +208,16 @@ def analyse_game(game: Game, profile: Profile = DEFAULT_PROFILE,
     try:
         on_engine(engine.start())
         openings = book_moves(game)
+        in_theory = bool(openings)
         reviews: list[MoveReview] = []
         for index, _ in enumerate(game.moves):
             if token.is_set():
                 raise AnalysisCancelled
-            review = _analyse_move(engine, game, index, profile, reviews[-1] if reviews else None, openings.get(index))
+            if profile.threads == 1 and index:
+                engine.reset_position()
+            opening = openings.get(index) if in_theory else None
+            review = _analyse_move(engine, game, index, profile, reviews[-1] if reviews else None, opening)
+            in_theory = opening is not None and review.label in {"Book", "Forced"}
             reviews.append(review)
             on_move(review)
         return reviews
